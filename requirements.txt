@@ -1,0 +1,7 @@
+customtkinter>=5.2.2
+yt-dlp>=2026.12.12
+Pillow>=10.0.0
+sounddevice>=0.4.6
+pystray>=0.19.0
+tkinterdnd2>=0.4.0
+mutagen>=1.47.0

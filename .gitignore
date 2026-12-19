@@ -1,0 +1,31 @@
+# Local app state (personal paths and download history)
+history.json
+settings.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Bundled ffmpeg binaries (large)
+ffmpeg.exe
+ffprobe.exe
+ffplay.exe
+
+# Release packaging
+*.zip
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
