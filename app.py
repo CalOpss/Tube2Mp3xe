@@ -1,4 +1,5 @@
 import customtkinter as ctk
+import tkinter as tk
 import threading
 import json
 import os
@@ -61,6 +62,9 @@ TRANSLATIONS = {
         "update_fail":       "Update failed: {reason}",
         "tab_url":           "Download by URL",
         "tab_search":        "Search YouTube",
+        "edit_cut":          "Cut",
+        "edit_copy":         "Copy",
+        "edit_paste":        "Paste",
         "add_to_queue":      "Add to Queue",
         "download":          "Download",
         "quality_label":     "MP3 quality:",
@@ -134,6 +138,9 @@ TRANSLATIONS = {
         "update_fail":       "Грешка при обновяване: {reason}",
         "tab_url":           "Изтегли по линк",
         "tab_search":        "Търси в YouTube",
+        "edit_cut":          "Изрежи",
+        "edit_copy":         "Копирай",
+        "edit_paste":        "Постави",
         "add_to_queue":      "Изтегли целият лист",
         "download":          "Изтегли",
         "quality_label":     "MP3 качество:",
@@ -1405,18 +1412,14 @@ class App(ctk.CTk):
         self._apply_lang()
 
     def _apply_lang(self):
-        """Update every stored translatable widget to the current language."""
+        """Change visible text only. Do not reselect tabs or rebuild controls."""
         t = self._t
         # Header
         self._subtitle_lbl.configure(text=t("subtitle"))
         self._rescan_btn.configure(text=t("rescan"))
         self._update_btn.configure(text=t("update_ytdlp"))
-        # Tabs — update segmented button display without breaking internal keys
-        try:
-            self.tabs._segmented_button.configure(
-                values=[t("tab_url"), t("tab_search")])
-        except Exception:
-            pass
+        # Tabs — keep English keys, change only the visible button labels
+        self._apply_tab_labels()
         # URL tab
         self.url_dl_btn.configure(text=t("download"))
         self._quality_lbl.configure(text=t("quality_label"))
@@ -1424,13 +1427,7 @@ class App(ctk.CTk):
         self._search_quality_lbl.configure(text=t("quality_label"))
         self.search_btn.configure(text=t("search_btn"))
         self.search_entry.configure(placeholder_text=t("search_ph"))
-        # Rebuild quality segmented button values in new language
-        new_q_vals = _q_displays(t)
-        cur_disp   = _q_display(self.quality_var.get(), t)
-        for seg in (self._quality_seg, self._search_quality_seg):
-            seg.configure(values=new_q_vals)
-            seg.set(cur_disp)
-        # Refresh search hint if results frame is still showing the hint
+        # Search hint, if the results frame is still showing it
         children = self.results_frame.winfo_children()
         if (len(children) == 1
                 and isinstance(children[0], ctk.CTkLabel)):
@@ -1443,15 +1440,98 @@ class App(ctk.CTk):
         self._stop_all_btn.configure(text=t("stop_all"))
         self._clear_finished_btn.configure(text=t("clear_finished"))
         self._update_queue_header()
-        # Refresh skipped rows so "Already in folder" text switches language
-        for item in self.queue.items:
-            if item.status == "skipped" and item.id in self._queue_rows:
-                self._update_queue_row(item, force=True)
         # History
         self._history_hdr_lbl.configure(text=t("history_hdr"))
         self._clear_all_btn.configure(text=t("clear_all"))
-        self._refresh_history()
-        self._apply_folder_path()
+        if not self.history:
+            empty_frames = self.history_frame.winfo_children()
+            if len(empty_frames) == 1:
+                labels = [w for w in empty_frames[0].winfo_children()
+                          if isinstance(w, ctk.CTkLabel)]
+                if len(labels) >= 2:
+                    labels[0].configure(text=t("no_downloads"))
+                    labels[1].configure(text=t("get_started"))
+
+    def _apply_tab_labels(self):
+        """Translate tab button text without changing the stored tab names."""
+        if not hasattr(self, "tabs"):
+            return
+        buttons = getattr(self.tabs._segmented_button, "_buttons_dict", {})
+        url_btn = buttons.get("Download by URL")
+        search_btn = buttons.get("Search YouTube")
+        if url_btn is not None:
+            url_btn.configure(text=self._t("tab_url"))
+        if search_btn is not None:
+            search_btn.configure(text=self._t("tab_search"))
+
+    def _show_entry_menu(self, event, entry):
+        """Show Cut / Copy / Paste for a text field."""
+        self._edit_entry = entry
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label=self._t("edit_cut"), command=self._entry_cut)
+        menu.add_command(label=self._t("edit_copy"), command=self._entry_copy)
+        menu.add_command(label=self._t("edit_paste"), command=self._entry_paste)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def _show_url_entry_menu(self, event):
+        return self._show_entry_menu(event, self.url_entry)
+
+    def _show_search_entry_menu(self, event):
+        return self._show_entry_menu(event, self.search_entry)
+
+    def _active_edit_entry(self):
+        return getattr(self, "_edit_entry", self.url_entry)
+
+    def _entry_selected_text(self):
+        entry = self._active_edit_entry()
+        if getattr(entry, "_placeholder_text_active", False):
+            return ""
+        try:
+            if entry.select_present():
+                return entry._entry.selection_get()
+        except Exception:
+            pass
+        return ""
+
+    def _entry_copy(self):
+        entry = self._active_edit_entry()
+        text = self._entry_selected_text() or entry.get()
+        if not text:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(text)
+
+    def _entry_cut(self):
+        entry = self._active_edit_entry()
+        text = self._entry_selected_text()
+        if not text:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        try:
+            entry.delete("sel.first", "sel.last")
+        except Exception:
+            pass
+
+    def _entry_paste(self):
+        entry = self._active_edit_entry()
+        try:
+            text = self.clipboard_get()
+        except Exception:
+            return
+        if not text:
+            return
+        entry.focus()
+        try:
+            if entry.select_present():
+                entry.delete("sel.first", "sel.last")
+        except Exception:
+            pass
+        entry.insert("insert", text)
 
     # ── system tray ────────────────────────────────────────────────────────
 
@@ -1638,6 +1718,7 @@ class App(ctk.CTk):
             height=HISTORY_VISIBLE_ROWS * HISTORY_ROW_HEIGHT)
         self.history_frame.grid(row=6, column=0, sticky="ew", padx=20, pady=(0, 16))
         self.history_frame.grid_columnconfigure(0, weight=1)
+        self._apply_tab_labels()
         self._sync_tab_height()
         self._compact_history = True
         self._apply_responsive_layout(self.winfo_width() or 860)
@@ -1653,6 +1734,7 @@ class App(ctk.CTk):
             height=42, width=120, font=ctk.CTkFont(size=13), corner_radius=8)
         self.url_entry.grid(row=0, column=0, sticky="ew", pady=(10, 8))
         self.url_entry.bind("<Return>", lambda _: self._start_download_url())
+        self.url_entry.bind("<Button-3>", self._show_url_entry_menu)
 
         actions = ctk.CTkFrame(tab, fg_color="transparent")
         actions.grid(row=1, column=0, sticky="ew", pady=(0, 8))
@@ -1705,6 +1787,7 @@ class App(ctk.CTk):
             height=42, width=120, font=ctk.CTkFont(size=13), corner_radius=8)
         self.search_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
         self.search_entry.bind("<Return>", lambda _: self._start_search())
+        self.search_entry.bind("<Button-3>", self._show_search_entry_menu)
 
         self.search_btn = ctk.CTkButton(search_row, text=self._t("search_btn"),
             width=110, height=42, font=ctk.CTkFont(size=13, weight="bold"),
