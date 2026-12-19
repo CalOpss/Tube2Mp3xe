@@ -1385,12 +1385,13 @@ class App(ctk.CTk):
         self.after(400, self._check_ffmpeg)
         self.after(600, self._detect_cookies)   # auto-detect browser cookies
 
-        # Close (X) hides to tray; minimize keeps app in taskbar normally
-        self.protocol("WM_DELETE_WINDOW", self._hide_to_tray)
+        # Close (X) quits the app; minimize (-) hides to tray
+        self.protocol("WM_DELETE_WINDOW", self._close_app)
 
         # Drag-and-drop (requires tkinterdnd2)
         self._setup_dnd()
         self.bind("<Configure>", self._on_root_resize)
+        self.bind("<Unmap>", self._on_root_unmap)
 
     # ── startup ────────────────────────────────────────────────────────────
 
@@ -1534,6 +1535,17 @@ class App(ctk.CTk):
         entry.insert("insert", text)
 
     # ── system tray ────────────────────────────────────────────────────────
+
+    def _close_app(self):
+        """Quit the app from the main window X button."""
+        self._tray_quit()
+
+    def _on_root_unmap(self, event):
+        """Treat minimize as hide-to-tray."""
+        if event.widget is not self:
+            return
+        if self.state() == "iconic":
+            self.after(0, self._hide_to_tray)
 
     def _hide_to_tray(self):
         self.withdraw()
